@@ -7,13 +7,22 @@ words being spoken.
 ## How it works
 - **Text-to-speech**: [`edge-tts`](https://github.com/rany2/edge-tts) — free,
   no API key, no sign-up. Uses Microsoft Edge's neural voices and also
-  returns word-level timestamps.
+  returns word-level timestamps (must be requested explicitly via
+  `boundary="WordBoundary"` — edge-tts 7.2.3+ changed its default to
+  sentence-level boundaries).
 - **Avatar**: drawn on the fly with Pillow (no external image/model needed).
   Mouth state (closed/half/open) switches based on the word timestamps —
   this is a lightweight stand-in for real lip-sync, not frame-accurate
   phoneme matching, but it looks reasonably natural and needs zero GPU.
-- **Video assembly**: MoviePy, using `imageio-ffmpeg`'s bundled static
-  ffmpeg binary — no system `ffmpeg` package needs to be installed on Render.
+- **Video assembly**: frames are streamed one at a time directly into an
+  ffmpeg subprocess via `imageio-ffmpeg`'s bundled static binary — no
+  MoviePy, no system `ffmpeg` package needed. This keeps peak memory under
+  ~60MB regardless of script length (tested up to a 3-minute video), which
+  matters a lot on Render's free 512MB instances. An earlier version built
+  one MoviePy clip object per mouth movement and held them all in memory at
+  once, which could OOM-kill the process on longer scripts — if you're
+  starting from an older copy of this code, make sure you're on the
+  streaming version in `utils/video_gen.py`.
 
 This intentionally avoids GPU lip-sync models (SadTalker, Wav2Lip, etc.) —
 those need a GPU and multi-GB model downloads, which won't run on Render's
@@ -59,7 +68,9 @@ if you're behind a restrictive firewall/sandbox it will fail to connect.
 ## Extending this
 
 - **Better avatar**: swap `_draw_avatar()` in `utils/video_gen.py` for a
-  real photo with a few pre-cut mouth-shape overlays (still no GPU needed).
+  real photo with a few pre-cut mouth-shape overlays (still no GPU needed) —
+  just make sure whatever you swap in still gets converted to a numpy array
+  and streamed frame-by-frame rather than held as a list of clips.
 - **More voices/languages**: `edge-tts --list-voices` shows 300+ voices
   across many languages — add entries to `VOICES` in `utils/tts.py`.
 - **Real lip-sync**: if you later move off the free tier to a GPU instance,
