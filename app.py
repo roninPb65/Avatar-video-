@@ -59,8 +59,12 @@ def generate():
 
     if not script:
         return jsonify({"error": "Script text is empty"}), 400
+
+    warning = None
     if len(script) > MAX_CHARS:
-        return jsonify({"error": f"Script too long for the free tier ({len(script)}/{MAX_CHARS} chars). Shorten it."}), 400
+        original_len = len(script)
+        script = script[:MAX_CHARS].rsplit(" ", 1)[0]  # trim at a word boundary
+        warning = f"Script was {original_len} chars; trimmed to {len(script)} to keep render time reasonable on the free tier."
 
     job_id = uuid.uuid4().hex
     audio_path = os.path.join(OUTPUT_DIR, f"{job_id}.mp3")
@@ -73,7 +77,10 @@ def generate():
 
         build_video(audio_path, word_boundaries, video_path)
 
-        return jsonify({"video_url": f"/download/{job_id}.mp4"})
+        response = {"video_url": f"/download/{job_id}.mp4"}
+        if warning:
+            response["warning"] = warning
+        return jsonify(response)
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
