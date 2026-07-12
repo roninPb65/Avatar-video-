@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.mp3
+*.mp4
+!static/**
+test_*.mp3
+test_*.mp4
+preview_*.png

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Avatar Video Generator</title>
+<style>
+  :root { --bg:#0f1117; --panel:#171a24; --accent:#6c5ce7; --text:#eaeaf0; --muted:#8a8fa3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 40px 20px; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  p.sub { color: var(--muted); margin-top:0; }
+  .panel { background: var(--panel); border-radius: 12px; padding: 24px; margin-bottom: 20px; }
+  label { display:block; margin-bottom: 6px; font-size: 0.9rem; color: var(--muted); }
+  textarea { width:100%; min-height: 180px; background:#10131c; color:var(--text); border:1px solid #2a2f3f; border-radius:8px; padding:12px; font-size:0.95rem; resize:vertical; }
+  select, input[type=file] { width:100%; background:#10131c; color:var(--text); border:1px solid #2a2f3f; border-radius:8px; padding:10px; }
+  .row { display:flex; gap:16px; margin-top:16px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width: 180px; }
+  button { background: var(--accent); color:white; border:none; padding:12px 22px; border-radius:8px; font-size:1rem; cursor:pointer; margin-top:20px; }
+  button:disabled { opacity:0.5; cursor:not-allowed; }
+  .status { margin-top:14px; font-size:0.9rem; color: var(--muted); }
+  .error { color:#ff6b6b; }
+  video { width:100%; border-radius:10px; margin-top:16px; }
+  .charcount { text-align:right; font-size:0.8rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎬 AI Avatar Video Generator</h1>
+  <p class="sub">Paste a script (or upload a doc), pick a voice, get a talking-avatar video.</p>
+
+  <div class="panel">
+    <label>Upload a document (optional — auto-fills the script box)</label>
+    <input type="file" id="docFile" accept=".pdf,.docx,.txt">
+
+    <div style="margin-top:18px;">
+      <label>Script</label>
+      <textarea id="script" placeholder="Paste your text here..." maxlength="3000"></textarea>
+      <div class="charcount"><span id="charcount">0</span> / 3000</div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Voice</label>
+        <select id="voice">
+          {% for key, name in voices.items() %}
+          <option value="{{ key }}">{{ key.replace('_',' ') }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Speaking rate</label>
+        <select id="rate">
+          <option value="-20%">Slower</option>
+          <option value="+0%" selected>Normal</option>
+          <option value="+20%">Faster</option>
+        </select>
+      </div>
+    </div>
+
+    <button id="generateBtn">Generate Video</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="panel" id="resultPanel" style="display:none;">
+    <label>Result</label>
+    <video id="resultVideo" controls></video>
+    <a id="downloadLink" href="#" download style="color:var(--accent);">Download video</a>
+  </div>
+</div>
+
+<script>
+const scriptEl = document.getElementById('script');
+const charcountEl = document.getElementById('charcount');
+scriptEl.addEventListener('input', () => charcountEl.textContent = scriptEl.value.length);
+
+document.getElementById('docFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = 'Extracting text from document...';
+  const fd = new FormData();
+  fd.append('document', file);
+  try {
+    const res = await fetch('/extract-text', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    scriptEl.value = data.text.slice(0, 3000);
+    charcountEl.textContent = scriptEl.value.length;
+    statusEl.textContent = 'Text extracted. Review it below before generating.';
+  } catch (err) {
+    statusEl.textContent = '';
+    alert('Error extracting text: ' + err.message);
+  }
+});
+
+document.getElementById('generateBtn').addEventListener('click', async () => {
+  const script = scriptEl.value.trim();
+  const statusEl = document.getElementById('status');
+  const btn = document.getElementById('generateBtn');
+  if (!script) { alert('Please enter or upload a script first.'); return; }
+
+  btn.disabled = true;
+  statusEl.classList.remove('error');
+  statusEl.textContent = 'Generating speech + video... this can take a minute or two on the free tier.';
+
+  const fd = new FormData();
+  fd.append('script', script);
+  fd.append('voice', document.getElementById('voice').value);
+  fd.append('rate', document.getElementById('rate').value);
+
+  try {
+    const res = await fetch('/generate', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    document.getElementById('resultPanel').style.display = 'block';
+    const videoEl = document.getElementById('resultVideo');
+    videoEl.src = data.video_url;
+    document.getElementById('downloadLink').href = data.video_url;
+    statusEl.textContent = 'Done!';
+  } catch (err) {
+    statusEl.classList.add('error');
+    statusEl.textContent = 'Error: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
